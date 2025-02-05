@@ -1,0 +1,39 @@
+# Architectural Analysis
+
+## Executive Summary
+
+This is a single-purpose automation system for LinkedIn outreach. The architecture follows clean separation of concerns with a CLI entry point, domain-specific modules, and external service integrations.
+
+---
+
+## 1. System Structure
+
+```
+src/
+├── __init__.py          # Package marker
+├── cli.py               # Entry point, argument parsing, orchestration
+├── config.py            # Configuration loading, validation, dataclasses
+├── linkedin.py          # Playwright automation, profile checks, send logic
+├── sheets.py            # Google Sheets CRUD, status transitions
+├── sync.py              # CSV export reconciliation
+├── templates.py         # Note rendering
+└── utils.py             # Logging, directory setup
+```
+
+### Dependency Graph
+
+```
+cli.py
+  ├── config.py
+  ├── linkedin.py
+  │     ├── config.py
+  │     ├── sheets.py
+  │     └── templates.py
+  ├── sheets.py
+  │     └── config.py
+  ├── sync.py
+  │     ├── config.py
+  │     └── sheets.py
+  └── utils.py
+        └── config.py
+```
