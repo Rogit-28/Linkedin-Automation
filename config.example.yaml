@@ -1,0 +1,23 @@
+# LinkedIn Automation Configuration Template
+# Copy this file to config.yaml and fill in your values
+
+# Google Sheets Configuration
+sheet:
+  id: "YOUR_GOOGLE_SHEET_ID_HERE"
+  source_worksheet: "Sheet1"
+  worksheet: "tracker"
+
+# Google Cloud Credentials
+credentials:
+  service_account_file: "service_account.json"
+
+# Rate Limiting Configuration
+limits:
+  daily_batch_size: 40
+  weekly_cap: 200
+  stale_days: 30
+
+# Profile Filtering Rules
+filters:
+  min_connections: 350
+  require_current_role: true
