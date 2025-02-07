@@ -19,6 +19,46 @@ A Python-based automation tool for sending personalized LinkedIn connection requ
 - Google Cloud service account with Sheets API access
 - Chrome or Chromium profile directory available (recommended for persistent login)
 
+### 2. Installation
+
+```bash
+# Clone and install dependencies
+git clone <repo-url>
+cd linkedin-automation
+pip install -r requirements.txt
+
+# Install Playwright browsers
+playwright install chromium
+```
+
+### 3. Configuration
+
+```bash
+# Copy example config
+cp config.example.yaml config.yaml
+
+# Edit with your settings
+# - Add your Google Sheet ID
+# - Configure service account path
+# - Adjust rate limits as needed
+```
+
+### 4. Usage Examples
+
+```bash
+# Initialize tracker sheet from source data
+python -m src.cli init-sheet
+
+# Send connection requests (default batch size from config)
+python -m src.cli send
+
+# Dry run - see what would be sent without sending
+python -m src.cli send --dry-run
+
+# Sync with LinkedIn export to mark accepted connections
+python -m src.cli sync --export-file connections.csv
+```
+
 ## License
 
 MIT License - See LICENSE file for details.
