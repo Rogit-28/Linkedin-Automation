@@ -26,12 +26,32 @@ def build_parser() -> argparse.ArgumentParser:
         "init-sheet",
         help="Initialize tracker sheet from main data",
     )
+    init_parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Show what would be done without making changes",
+    )
 
     # send command
     send_parser = subparsers.add_parser("send", help="Send connection requests")
+    send_parser.add_argument(
+        "--limit",
+        type=int,
+        help="Max profiles to process (default: from config)",
+    )
+    send_parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Simulate sending without actually sending requests",
+    )
 
     # sync command
     sync_parser = subparsers.add_parser("sync", help="Sync weekly exports")
+    sync_parser.add_argument(
+        "--export-file",
+        type=Path,
+        help="Path to LinkedIn connections export CSV",
+    )
 
     return parser
 
