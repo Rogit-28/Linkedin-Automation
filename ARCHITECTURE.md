@@ -37,3 +37,37 @@ cli.py
   └── utils.py
         └── config.py
 ```
+
+---
+
+## 2. Data Flow
+
+### Send Flow
+
+```
+[Google Sheet: Source] --> SheetClient.pull_from_main() --> [Tracker Sheet]
+                                                                  |
+                                                                  v
+[CLI: send] --> SheetClient.fetch_planned() --> LinkedInAutomation
+                                                       |
+                                                       v
+                                              [Profile Check]
+                                                       |
+                                                       v
+                                              [Send Connection]
+                                                       |
+                                                       v
+                                              SheetClient.mark_sent()
+```
+
+### Sync Flow
+
+```
+[LinkedIn CSV Export] --> SyncService.reconcile()
+                                  |
+                                  v
+                         [Compare URLs with Tracker]
+                                  |
+                                  v
+                         SheetClient.mark_accepted()
+```
