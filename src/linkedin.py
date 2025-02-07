@@ -29,6 +29,7 @@ class RunAbortedError(Exception):
 
 
 _CONNECTION_RE = re.compile(r"(\d+\+?)")
+_CONSECUTIVE_ERROR_LIMIT = 3
 
 
 def _parse_connections(text: str) -> int | None:
@@ -49,12 +50,41 @@ def _parse_connections(text: str) -> int | None:
 
 async def _find_connections_text(page) -> str:
     """Find connections text on profile page."""
-    raise NotImplementedError
+    logging.debug("Looking for connections text...")
+    
+    # Try text-based selector first
+    try:
+        locator = page.locator('span:has-text("connections")')
+        count = await locator.count()
+        if count > 0:
+            text = await locator.first.inner_text()
+            return text.strip()
+    except Exception:
+        pass
+    
+    return ""
 
 
 async def _has_current_role(page) -> bool:
     """Check if profile has a current role."""
-    raise NotImplementedError
+    logging.debug("Checking for current role...")
+    
+    selectors = ["div#experience", "section#experience"]
+    for selector in selectors:
+        locator = page.locator(selector)
+        if await locator.count() > 0:
+            text = await locator.first.inner_text()
+            if "present" in text.lower() or "current" in text.lower():
+                return True
+    
+    return False
+
+
+async def _sleep_between() -> None:
+    """Random delay between actions."""
+    delay = random.uniform(3, 8)
+    logging.debug("Sleeping for %.2f seconds...", delay)
+    await asyncio.sleep(delay)
 
 
 async def check_profile(page, config: AppConfig) -> ProfileCheck:
@@ -68,4 +98,5 @@ def send_connections(
     config: AppConfig, sheet: SheetClient, limit: int, dry_run: bool = False
 ) -> None:
     """Send connection requests to planned profiles."""
+    logging.info("Starting send run (limit=%s, dry_run=%s)", limit, dry_run)
     raise NotImplementedError
