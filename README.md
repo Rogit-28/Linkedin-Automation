@@ -59,6 +59,18 @@ python -m src.cli send --dry-run
 python -m src.cli sync --export-file connections.csv
 ```
 
+## Important Notes
+
+### Browser Profile Persistence
+
+This tool uses a persistent Chrome profile to maintain your LinkedIn session. This is important because:
+
+1. **Session Persistence**: You won't need to log in for every run
+2. **Detection Avoidance**: Reusing the same profile reduces suspicious behavior
+3. **CAPTCHA Memory**: LinkedIn remembers trusted devices
+
+> **Warning**: Never share or commit your `chrome_profile/` directory - it contains your LinkedIn session data.
+
 ## License
 
 MIT License - See LICENSE file for details.
