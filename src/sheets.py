@@ -67,6 +67,26 @@ class SheetClient:
                 break
         return planned
 
+    def count_sent_since(self, since: datetime) -> int:
+        """Count rows sent since the given datetime."""
+        rows = self._get_all_rows()
+        count = 0
+        for payload in rows:
+            if payload.get("Status") != STATUS_SENT:
+                continue
+            sent_date_str = payload.get("Date Sent")
+            if not sent_date_str:
+                continue
+            try:
+                sent_date = datetime.strptime(str(sent_date_str), "%Y-%m-%d %H:%M:%S").replace(
+                    tzinfo=timezone.utc
+                )
+            except ValueError:
+                continue
+            if sent_date >= since:
+                count += 1
+        return count
+
     def mark_sent(self, linkedin_url: str, note: str, connections: str) -> bool:
         """Mark a row as sent."""
         raise NotImplementedError
