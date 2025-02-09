@@ -56,6 +56,16 @@ class SheetClient:
             self._cached_rows = self._sheet.get_all_records()
         return self._cached_rows
 
+    def find_row_by_url(self, linkedin_url: str) -> int | None:
+        """Find row index by LinkedIn URL."""
+        normalized = linkedin_url.strip().lower()
+        rows = self._get_all_rows()
+        for idx, payload in enumerate(rows, start=2):
+            row_url = str(payload.get("Linkedin url", "")).strip().lower()
+            if row_url == normalized:
+                return idx
+        return None
+
     def fetch_planned(self, limit: int) -> list[SheetRow]:
         """Fetch rows with Planned status."""
         rows = self._get_all_rows()
@@ -87,14 +97,57 @@ class SheetClient:
                 count += 1
         return count
 
+    def update_row(self, row_index: int, updates: dict[str, Any]) -> None:
+        """Update specific cells in a row."""
+        if not updates:
+            return
+        cell_updates = []
+        for key, value in updates.items():
+            if key not in self._column_index:
+                continue
+            col = self._column_index[key]
+            cell_updates.append(gspread.Cell(row_index, col, value))
+        if cell_updates:
+            self._sheet.update_cells(cell_updates)
+            self._invalidate_cache()
+
+    def update_row_by_url(self, linkedin_url: str, updates: dict[str, Any]) -> bool:
+        """Update a row by LinkedIn URL."""
+        row_index = self.find_row_by_url(linkedin_url)
+        if row_index is None:
+            logging.error("Row not found for URL: %s", linkedin_url)
+            return False
+        self.update_row(row_index, updates)
+        return True
+
     def mark_sent(self, linkedin_url: str, note: str, connections: str) -> bool:
         """Mark a row as sent."""
-        raise NotImplementedError
+        now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+        return self.update_row_by_url(linkedin_url, {
+            "Status": STATUS_SENT,
+            "Date Sent": now,
+            "Last Checked": now,
+            "Notes": note,
+            "Connections Count": connections,
+        })
 
     def mark_skipped(self, linkedin_url: str, reason: str, connections: str) -> bool:
         """Mark a row as skipped."""
-        raise NotImplementedError
+        now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+        return self.update_row_by_url(linkedin_url, {
+            "Status": STATUS_SKIPPED,
+            "Last Checked": now,
+            "Notes": reason,
+            "Connections Count": connections,
+        })
 
     def mark_error(self, linkedin_url: str, error_tag: str, reason: str, connections: str = "") -> bool:
         """Mark a row as error."""
-        raise NotImplementedError
+        now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+        return self.update_row_by_url(linkedin_url, {
+            "Status": STATUS_ERROR,
+            "Last Checked": now,
+            "Notes": reason,
+            "Error Tag": error_tag,
+            "Connections Count": connections,
+        })
