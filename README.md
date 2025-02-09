@@ -59,6 +59,20 @@ python -m src.cli send --dry-run
 python -m src.cli sync --export-file connections.csv
 ```
 
+## Status Values
+
+The tracker uses these status values:
+
+| Status | Description |
+|--------|-------------|
+| `Planned` | Ready to send |
+| `PendingSend` | Send in progress |
+| `Sent` | Request sent successfully |
+| `Accepted` | Connection accepted |
+| `Stale` | No response after 30 days |
+| `Skipped` | Didn't meet quality filters |
+| `Error` | Error during processing |
+
 ## Important Notes
 
 ### Browser Profile Persistence
