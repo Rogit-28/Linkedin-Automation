@@ -21,8 +21,10 @@ from .config import AppConfig
 from .sheets import (
     ERROR_TAG_PAGE_NOT_FOUND,
     ERROR_TAG_TIMEOUT,
+    ERROR_TAG_UNKNOWN,
     SheetClient,
 )
+from .templates import render_note
 
 
 @dataclass
@@ -59,7 +61,6 @@ async def _find_connections_text(page) -> str:
     """Find connections text on profile page."""
     logging.debug("Looking for connections text...")
     
-    # Try text-based selector first
     try:
         locator = page.locator('span:has-text("connections")')
         count = await locator.count()
@@ -102,6 +103,17 @@ async def _is_page_not_found(page) -> bool:
     return False
 
 
+async def _wait_for_captcha(page) -> None:
+    """Wait if CAPTCHA is detected."""
+    captcha_locator = page.locator("iframe[title*='captcha']")
+    if await captcha_locator.count() == 0:
+        return
+    logging.warning("Captcha detected. Solve it to continue.")
+    while await captcha_locator.count() > 0:
+        await asyncio.sleep(5)
+    logging.info("Captcha resolved, continuing...")
+
+
 async def _sleep_between() -> None:
     """Random delay between actions."""
     delay = random.uniform(3, 8)
@@ -137,8 +149,60 @@ async def _send_connections_async(
         logging.info("No planned rows found.")
         return
     
-    # TODO: Implement browser launch and profile processing
-    raise NotImplementedError
+    logging.info("Fetched %d planned rows to process", len(planned_rows))
+    
+    async with async_playwright() as playwright:
+        context = await playwright.chromium.launch_persistent_context(
+            user_data_dir=str(config.chrome.user_data_dir),
+            headless=False,
+            args=["--disable-blink-features=AutomationControlled"],
+        )
+        
+        page = context.pages[0] if context.pages else await context.new_page()
+        
+        for idx, row in enumerate(planned_rows):
+            url = row.payload.get("Linkedin url")
+            name = row.payload.get("Name", "Unknown")
+            
+            logging.info("[%d/%d] Processing: %s", idx + 1, len(planned_rows), name)
+            
+            try:
+                await page.goto(url, wait_until="domcontentloaded", timeout=60000)
+                await asyncio.sleep(2)
+                await _wait_for_captcha(page)
+            except PlaywrightTimeoutError:
+                logging.warning("Timeout loading %s", url)
+                sheet.mark_error(url, ERROR_TAG_TIMEOUT, "Timeout loading profile")
+                await _sleep_between()
+                continue
+            
+            if await _is_page_not_found(page):
+                sheet.mark_error(url, ERROR_TAG_PAGE_NOT_FOUND, "Profile not found")
+                await _sleep_between()
+                continue
+            
+            check = await check_profile(page, config)
+            connections_value = _parse_connections(check.connections_text) or 0
+            
+            if connections_value < config.filters.min_connections:
+                sheet.mark_skipped(url, f"Low connections: {connections_value}", check.connections_text)
+                await _sleep_between()
+                continue
+            
+            if config.filters.require_current_role and not check.has_current_role:
+                sheet.mark_skipped(url, "No current role", check.connections_text)
+                await _sleep_between()
+                continue
+            
+            if dry_run:
+                logging.info("[DRY RUN] Would send to %s", name)
+                await _sleep_between()
+                continue
+            
+            # TODO: Implement actual connection sending
+            raise NotImplementedError("Connection sending not yet implemented")
+        
+        await context.close()
 
 
 def send_connections(
