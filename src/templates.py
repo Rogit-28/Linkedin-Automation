@@ -39,6 +39,26 @@ def extract_first_name(raw: str) -> str | None:
     return first_name
 
 
+def validate_first_name(name: str | None) -> tuple[bool, str]:
+    """
+    Validate a first name.
+    
+    Returns (is_valid, reason).
+    """
+    if name is None:
+        return False, "Could not extract first name"
+    
+    # Must be alphabetic only (allow hyphens for names like Mary-Jane)
+    if not re.match(r"^[A-Za-z\-]+$", name):
+        return False, "Name contains invalid characters"
+    
+    # Reasonable length
+    if len(name) < 2 or len(name) > 15:
+        return False, "Name length out of range"
+    
+    return True, "OK"
+
+
 def render_note(config: AppConfig, payload: dict[str, str]) -> tuple[str | None, str | None]:
     """
     Render the note template with the payload data.
@@ -51,8 +71,9 @@ def render_note(config: AppConfig, payload: dict[str, str]) -> tuple[str | None,
     if not first_name:
         first_name = extract_first_name(payload.get("Name", ""))
     
-    if not first_name:
-        return None, "Could not extract first name"
+    is_valid, reason = validate_first_name(first_name)
+    if not is_valid:
+        return None, reason
     
     rendered = template.replace("{{first_name}}", first_name)
     return rendered, None
