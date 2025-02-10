@@ -21,3 +21,17 @@ limits:
 filters:
   min_connections: 350
   require_current_role: true
+
+# Connection Request Note Template
+notes:
+  template: "Hey {{first_name}}, I came across your profile and would love to connect!"
+
+# Browser Configuration
+chrome:
+  user_data_dir: "./chrome_profile"
+  profile_dir: "Default"
+
+# File Paths
+paths:
+  exports_dir: "./exports"
+  logs_dir: "./logs"
