@@ -71,3 +71,18 @@ cli.py
                                   v
                          SheetClient.mark_accepted()
 ```
+
+---
+
+## 3. Error Handling
+
+The system uses error tags to classify failures:
+
+| Tag | Description |
+|-----|-------------|
+| `timeout` | Page load or action timeout |
+| `page_not_found` | Profile doesn't exist |
+| `selector_missing` | UI element not found |
+| `unknown` | Unexpected error |
+
+Consecutive error limit (3) prevents runaway failures.
