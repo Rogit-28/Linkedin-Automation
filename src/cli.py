@@ -8,6 +8,7 @@ various automation workflows.
 from __future__ import annotations
 
 import argparse
+import logging
 from pathlib import Path
 
 
@@ -31,6 +32,11 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Show what would be done without making changes",
     )
+    init_parser.add_argument(
+        "--refresh",
+        action="store_true",
+        help="Only add new rows not already in tracker",
+    )
 
     # send command
     send_parser = subparsers.add_parser("send", help="Send connection requests")
@@ -44,6 +50,11 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Simulate sending without actually sending requests",
     )
+    send_parser.add_argument(
+        "--stop-at-note",
+        action="store_true",
+        help="Stop after filling note for testing",
+    )
 
     # sync command
     sync_parser = subparsers.add_parser("sync", help="Sync weekly exports")
@@ -56,9 +67,39 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def cmd_init_sheet(args, config):
+    """Handle init-sheet command."""
+    from .sheets import SheetClient
+    
+    sheet = SheetClient(config, skip_tracker=True)
+    count = sheet.pull_from_main(dry_run=args.dry_run, refresh=args.refresh)
+    logging.info("Added %d rows to tracker", count)
+
+
+def cmd_send(args, config):
+    """Handle send command."""
+    from .sheets import SheetClient
+    from .linkedin import send_connections
+    
+    sheet = SheetClient(config)
+    limit = args.limit or config.limits.daily_batch_size
+    send_connections(config, sheet, limit, args.dry_run, args.stop_at_note)
+
+
+def cmd_sync(args, config):
+    """Handle sync command."""
+    from .sheets import SheetClient
+    from .sync import sync_exports
+    
+    sheet = SheetClient(config)
+    sync_exports(config, sheet, args.export_file)
+
+
 def main() -> None:
     parser = build_parser()
     args = parser.parse_args()
+    
+    # TODO: Load config and route to command handlers
     print(f"Command: {args.command}")
 
 
