@@ -37,13 +37,15 @@ ERROR_TAG_UNKNOWN = "unknown"
 
 
 class SheetClient:
-    def __init__(self, config: AppConfig) -> None:
+    def __init__(self, config: AppConfig, skip_tracker: bool = False) -> None:
         self._config = config
         self._client = gspread.service_account(
             filename=str(config.credentials.service_account_file)
         )
         self._spreadsheet = self._client.open_by_key(config.sheet.sheet_id)
-        self._sheet = self._spreadsheet.worksheet(config.sheet.worksheet)
+        self._sheet = None
+        if not skip_tracker:
+            self._sheet = self._spreadsheet.worksheet(config.sheet.worksheet)
         self._columns = config.schema.columns
         self._column_index = {name: idx + 1 for idx, name in enumerate(self._columns)}
         self._cached_rows: list[dict[str, Any]] | None = None
@@ -52,6 +54,8 @@ class SheetClient:
         self._cached_rows = None
 
     def _get_all_rows(self) -> list[dict[str, Any]]:
+        if self._sheet is None:
+            return []
         if self._cached_rows is None:
             self._cached_rows = self._sheet.get_all_records()
         return self._cached_rows
@@ -71,11 +75,22 @@ class SheetClient:
         rows = self._get_all_rows()
         planned = []
         for idx, payload in enumerate(rows, start=2):
-            if payload.get("Status") == STATUS_PLANNED:
-                planned.append(SheetRow(row_index=idx, payload=payload))
+            status = payload.get("Status", "").strip()
+            if status in (STATUS_PLANNED, STATUS_PENDING_SEND, "", None):
+                if payload.get("Linkedin url"):
+                    planned.append(SheetRow(row_index=idx, payload=payload))
             if len(planned) >= limit:
                 break
         return planned
+
+    def fetch_sent_rows(self) -> list[SheetRow]:
+        """Fetch all rows with Sent status."""
+        rows = self._get_all_rows()
+        sent_rows = []
+        for idx, payload in enumerate(rows, start=2):
+            if payload.get("Status") == STATUS_SENT:
+                sent_rows.append(SheetRow(row_index=idx, payload=payload))
+        return sent_rows
 
     def count_sent_since(self, since: datetime) -> int:
         """Count rows sent since the given datetime."""
@@ -99,7 +114,7 @@ class SheetClient:
 
     def update_row(self, row_index: int, updates: dict[str, Any]) -> None:
         """Update specific cells in a row."""
-        if not updates:
+        if not updates or self._sheet is None:
             return
         cell_updates = []
         for key, value in updates.items():
@@ -150,4 +165,21 @@ class SheetClient:
             "Notes": reason,
             "Error Tag": error_tag,
             "Connections Count": connections,
+        })
+
+    def mark_accepted(self, row_index: int) -> None:
+        """Mark a row as accepted."""
+        now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+        self.update_row(row_index, {
+            "Status": STATUS_ACCEPTED,
+            "Date Accepted": now,
+            "Last Checked": now,
+        })
+
+    def mark_stale(self, row_index: int) -> None:
+        """Mark a row as stale."""
+        now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+        self.update_row(row_index, {
+            "Status": STATUS_STALE,
+            "Last Checked": now,
         })
