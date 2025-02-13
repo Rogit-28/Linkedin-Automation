@@ -27,6 +27,10 @@ from .sheets import (
 from .templates import render_note
 
 
+# Visual debugging - highlights elements before clicking
+DEBUG_VISUAL = True
+
+
 @dataclass
 class ProfileCheck:
     connections_text: str
@@ -39,6 +43,21 @@ class RunAbortedError(Exception):
 
 _CONNECTION_RE = re.compile(r"(\d+\+?)")
 _CONSECUTIVE_ERROR_LIMIT = 3
+
+
+async def _highlight_and_click(element, label: str = ""):
+    """Highlight an element with red border and click it."""
+    if DEBUG_VISUAL:
+        try:
+            await element.evaluate("""el => {
+                el.style.outline = '3px solid red';
+                el.style.outlineOffset = '2px';
+            }""")
+        except Exception:
+            pass
+    
+    logging.info(">>> CLICK: %s", label)
+    await element.click()
 
 
 def _parse_connections(text: str) -> int | None:
@@ -129,7 +148,7 @@ async def check_profile(page, config: AppConfig) -> ProfileCheck:
 
 
 async def _send_connections_async(
-    config: AppConfig, sheet: SheetClient, limit: int, dry_run: bool = False
+    config: AppConfig, sheet: SheetClient, limit: int, dry_run: bool = False, stop_at_note: bool = False
 ) -> None:
     """Async implementation of send_connections."""
     logging.info("Starting send run (limit=%s, dry_run=%s)", limit, dry_run)
@@ -150,6 +169,7 @@ async def _send_connections_async(
         return
     
     logging.info("Fetched %d planned rows to process", len(planned_rows))
+    consecutive_errors = 0
     
     async with async_playwright() as playwright:
         context = await playwright.chromium.launch_persistent_context(
@@ -173,13 +193,23 @@ async def _send_connections_async(
             except PlaywrightTimeoutError:
                 logging.warning("Timeout loading %s", url)
                 sheet.mark_error(url, ERROR_TAG_TIMEOUT, "Timeout loading profile")
+                consecutive_errors += 1
+                if consecutive_errors >= _CONSECUTIVE_ERROR_LIMIT:
+                    logging.error("Aborting: %d consecutive errors", consecutive_errors)
+                    break
                 await _sleep_between()
                 continue
             
             if await _is_page_not_found(page):
                 sheet.mark_error(url, ERROR_TAG_PAGE_NOT_FOUND, "Profile not found")
+                consecutive_errors += 1
+                if consecutive_errors >= _CONSECUTIVE_ERROR_LIMIT:
+                    logging.error("Aborting: %d consecutive errors", consecutive_errors)
+                    break
                 await _sleep_between()
                 continue
+            
+            consecutive_errors = 0  # Reset on success
             
             check = await check_profile(page, config)
             connections_value = _parse_connections(check.connections_text) or 0
@@ -206,7 +236,7 @@ async def _send_connections_async(
 
 
 def send_connections(
-    config: AppConfig, sheet: SheetClient, limit: int, dry_run: bool = False
+    config: AppConfig, sheet: SheetClient, limit: int, dry_run: bool = False, stop_at_note: bool = False
 ) -> None:
     """Send connection requests to planned profiles."""
-    asyncio.run(_send_connections_async(config, sheet, limit, dry_run))
+    asyncio.run(_send_connections_async(config, sheet, limit, dry_run, stop_at_note))
