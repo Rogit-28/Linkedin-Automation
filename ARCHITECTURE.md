@@ -86,3 +86,17 @@ The system uses error tags to classify failures:
 | `unknown` | Unexpected error |
 
 Consecutive error limit (3) prevents runaway failures.
+
+---
+
+## 4. Security Considerations
+
+### Protected Files
+- `service_account.json` - Google Cloud credentials
+- `config.yaml` - Contains real Sheet ID
+- `chrome_profile/` - LinkedIn session cookies
+
+### Environment Variables
+Sensitive values can be set via environment:
+- `LINKEDIN_SHEET_ID`
+- `LINKEDIN_SERVICE_ACCOUNT_FILE`
