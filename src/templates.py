@@ -13,6 +13,7 @@ from .config import AppConfig
 def extract_first_name(raw: str) -> str | None:
     """
     Extract a clean first name from potentially messy data.
+    Preserves "Dr." title if present.
     """
     if not raw or not raw.strip():
         return None
@@ -25,8 +26,14 @@ def extract_first_name(raw: str) -> str | None:
     if not words:
         return None
     
-    # Skip common prefixes/titles
-    skip_prefixes = {"mr", "mr.", "mrs", "mrs.", "ms", "ms.", "dr", "dr.", "prof", "prof."}
+    # Check for Dr. title - preserve it
+    has_dr_title = False
+    if words[0].lower() in {"dr", "dr."}:
+        has_dr_title = True
+        words = words[1:]
+    
+    # Skip common prefixes/titles (excluding Dr. which we handle specially)
+    skip_prefixes = {"mr", "mr.", "mrs", "mrs.", "ms", "ms.", "prof", "prof."}
     
     first_name = None
     for word in words:
@@ -35,6 +42,13 @@ def extract_first_name(raw: str) -> str | None:
             continue
         first_name = word_clean
         break
+    
+    if not first_name:
+        return None
+    
+    # Prepend Dr. if they had it
+    if has_dr_title:
+        first_name = f"Dr. {first_name}"
     
     return first_name
 
@@ -48,12 +62,17 @@ def validate_first_name(name: str | None) -> tuple[bool, str]:
     if name is None:
         return False, "Could not extract first name"
     
+    # Handle Dr. prefix
+    check_name = name
+    if check_name.startswith("Dr. "):
+        check_name = check_name[4:]
+    
     # Must be alphabetic only (allow hyphens for names like Mary-Jane)
-    if not re.match(r"^[A-Za-z\-]+$", name):
+    if not re.match(r"^[A-Za-z\-]+$", check_name):
         return False, "Name contains invalid characters"
     
     # Reasonable length
-    if len(name) < 2 or len(name) > 15:
+    if len(check_name) < 2 or len(check_name) > 15:
         return False, "Name length out of range"
     
     return True, "OK"
