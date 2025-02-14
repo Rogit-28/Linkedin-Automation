@@ -183,3 +183,32 @@ class SheetClient:
             "Status": STATUS_STALE,
             "Last Checked": now,
         })
+
+    # -------------------------------------------------------------------------
+    # Tracker initialization methods
+    # -------------------------------------------------------------------------
+
+    def tracker_exists(self) -> bool:
+        """Check if tracker worksheet exists."""
+        try:
+            self._spreadsheet.worksheet(self._config.sheet.worksheet)
+            return True
+        except gspread.WorksheetNotFound:
+            return False
+
+    def get_source_rows(self) -> list[dict[str, Any]]:
+        """Read all rows from the source worksheet."""
+        source = self._spreadsheet.worksheet(self._config.sheet.source_worksheet)
+        return source.get_all_records()
+
+    def pull_from_main(self, dry_run: bool = False, refresh: bool = False) -> int:
+        """Pull rows from main sheet into tracker."""
+        source_rows = self.get_source_rows()
+        
+        if dry_run:
+            logging.info("[DRY RUN] Would add %d rows", len(source_rows))
+            return len(source_rows)
+        
+        # TODO: Implement actual row creation
+        logging.info("Pull from main not fully implemented")
+        return 0
