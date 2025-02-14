@@ -55,6 +55,9 @@ python -m src.cli send
 # Dry run - see what would be sent without sending
 python -m src.cli send --dry-run
 
+# Limit number of profiles to process
+python -m src.cli send --limit 5
+
 # Sync with LinkedIn export to mark accepted connections
 python -m src.cli sync --export-file connections.csv
 ```
@@ -84,6 +87,21 @@ This tool uses a persistent Chrome profile to maintain your LinkedIn session. Th
 3. **CAPTCHA Memory**: LinkedIn remembers trusted devices
 
 > **Warning**: Never share or commit your `chrome_profile/` directory - it contains your LinkedIn session data.
+
+### Weekly Limits
+
+LinkedIn has rate limits on connection requests. This tool enforces:
+- Configurable weekly cap (default: 200/week)
+- Daily batch size limits
+- Random delays between requests
+
+## Troubleshooting
+
+### Login Required
+If you see "LOGIN REQUIRED" in logs, manually log into LinkedIn in the browser window.
+
+### CAPTCHA
+The script pauses when CAPTCHA is detected. Solve it manually and the script continues.
 
 ## License
 
