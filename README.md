@@ -103,6 +103,28 @@ If you see "LOGIN REQUIRED" in logs, manually log into LinkedIn in the browser w
 ### CAPTCHA
 The script pauses when CAPTCHA is detected. Solve it manually and the script continues.
 
+## Project Structure
+
+```
+linkedin-automation/
+├── src/
+│   ├── __init__.py      # Package init
+│   ├── cli.py           # Command-line interface
+│   ├── config.py        # Configuration loader
+│   ├── linkedin.py      # Browser automation
+│   ├── sheets.py        # Google Sheets API
+│   ├── sync.py          # Export reconciliation
+│   ├── templates.py     # Note templating
+│   └── utils.py         # Logging utilities
+├── config.example.yaml  # Config template
+├── requirements.txt     # Dependencies
+└── README.md
+```
+
 ## License
 
 MIT License - See LICENSE file for details.
+
+---
+
+**Version**: 1.0.0
