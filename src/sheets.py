@@ -32,7 +32,6 @@ STATUS_ERROR = "Error"
 
 ERROR_TAG_TIMEOUT = "timeout"
 ERROR_TAG_PAGE_NOT_FOUND = "page_not_found"
-ERROR_TAG_SELECTOR_MISSING = "selector_missing"
 ERROR_TAG_UNKNOWN = "unknown"
 
 

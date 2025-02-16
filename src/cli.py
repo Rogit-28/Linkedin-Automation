@@ -88,8 +88,7 @@ def cmd_send(args, config):
     
     sheet = SheetClient(config)
     limit = args.limit or config.limits.daily_batch_size
-    row = getattr(args, 'row', None)
-    send_connections(config, sheet, limit, args.dry_run, args.stop_at_note, target_row=row)
+    send_connections(config, sheet, limit, args.dry_run, args.stop_at_note, target_row=args.row)
 
 
 def cmd_sync(args, config):
