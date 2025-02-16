@@ -147,11 +147,94 @@ async def check_profile(page, config: AppConfig) -> ProfileCheck:
     return ProfileCheck(connections_text=connections_text, has_current_role=has_current_role)
 
 
+async def _send_connection_request(page, config: AppConfig, name: str, note: str, stop_at_note: bool = False) -> bool:
+    """
+    Send a connection request on the current profile page.
+    Returns True if successful, False otherwise.
+    """
+    logging.info("Attempting to send connection request to %s", name)
+    
+    # Scroll to top to ensure main Connect button is visible
+    await page.evaluate("window.scrollTo(0, 0)")
+    await asyncio.sleep(1)
+    
+    # Look for Connect button - try multiple selectors, prefer visible ones
+    connect_selectors = [
+        'main button:has-text("Connect")',
+        'section.artdeco-card button:has-text("Connect")',
+        'div.ph5 button:has-text("Connect")',
+        'button[aria-label*="Invite"][aria-label*="to connect"]:visible',
+    ]
+    
+    connect_btn = None
+    for selector in connect_selectors:
+        try:
+            locator = page.locator(selector).first
+            if await locator.count() > 0 and await locator.is_visible():
+                connect_btn = locator
+                logging.info("Found Connect button with selector: %s", selector)
+                break
+        except Exception:
+            continue
+    
+    if not connect_btn:
+        # Maybe need to click "More" first
+        more_btn = page.locator('button[aria-label="More actions"]').first
+        if await more_btn.count() > 0 and await more_btn.is_visible():
+            await _highlight_and_click(more_btn, "More actions")
+            await asyncio.sleep(1)
+            
+            # Now try to find Connect in dropdown
+            connect_btn = page.locator('div[role="menuitem"]:has-text("Connect")').first
+            if await connect_btn.count() == 0:
+                logging.warning("Connect button not found in dropdown")
+                return False
+        else:
+            logging.warning("Connect button not found on page")
+            return False
+    
+    # Scroll element into view and click
+    await connect_btn.scroll_into_view_if_needed()
+    await asyncio.sleep(0.5)
+    await _highlight_and_click(connect_btn, "Connect")
+    await asyncio.sleep(2)
+    
+    # Look for "Add a note" button in the modal
+    add_note_btn = page.locator('button:has-text("Add a note")').first
+    if await add_note_btn.count() > 0:
+        await _highlight_and_click(add_note_btn, "Add a note")
+        await asyncio.sleep(1)
+    
+    # Find the note textarea and fill it
+    note_textarea = page.locator('textarea[name="message"], textarea#custom-message').first
+    if await note_textarea.count() > 0:
+        await note_textarea.fill(note)
+        logging.info("Filled note: %s...", note[:50])
+        await asyncio.sleep(1)
+    else:
+        logging.warning("Note textarea not found")
+    
+    if stop_at_note:
+        logging.info("--stop-at-note: Stopping before sending")
+        return False
+    
+    # Click Send button
+    send_btn = page.locator('button:has-text("Send")').first
+    if await send_btn.count() > 0:
+        await _highlight_and_click(send_btn, "Send")
+        await asyncio.sleep(2)
+        logging.info("Connection request sent to %s", name)
+        return True
+    else:
+        logging.warning("Send button not found")
+        return False
+
+
 async def _send_connections_async(
-    config: AppConfig, sheet: SheetClient, limit: int, dry_run: bool = False, stop_at_note: bool = False
+    config: AppConfig, sheet: SheetClient, limit: int, dry_run: bool = False, stop_at_note: bool = False, target_row: int | None = None
 ) -> None:
     """Async implementation of send_connections."""
-    logging.info("Starting send run (limit=%s, dry_run=%s)", limit, dry_run)
+    logging.info("Starting send run (limit=%s, dry_run=%s, target_row=%s)", limit, dry_run, target_row)
     run_id = uuid.uuid4().hex[:8]
     
     week_start = datetime.now(timezone.utc) - timedelta(days=7)
@@ -159,16 +242,25 @@ async def _send_connections_async(
     remaining = max(config.limits.weekly_cap - already_sent, 0)
     logging.info("Weekly stats: sent=%s, remaining=%s", already_sent, remaining)
     
-    if remaining <= 0:
+    if remaining <= 0 and not target_row:
         logging.info("Weekly cap reached.")
         return
     
-    planned_rows = sheet.fetch_planned(min(limit, remaining))
-    if not planned_rows:
-        logging.info("No planned rows found.")
-        return
+    # Fetch rows to process
+    if target_row:
+        row = sheet.fetch_row_by_index(target_row)
+        if not row:
+            logging.error("Row %d not found", target_row)
+            return
+        planned_rows = [row]
+        logging.info("Targeting specific row %d: %s", target_row, row.payload.get("Name", "Unknown"))
+    else:
+        planned_rows = sheet.fetch_planned(min(limit, remaining))
+        if not planned_rows:
+            logging.info("No planned rows found.")
+            return
     
-    logging.info("Fetched %d planned rows to process", len(planned_rows))
+    logging.info("Fetched %d rows to process", len(planned_rows))
     consecutive_errors = 0
     
     async with async_playwright() as playwright:
@@ -184,7 +276,7 @@ async def _send_connections_async(
             url = row.payload.get("Linkedin url")
             name = row.payload.get("Name", "Unknown")
             
-            logging.info("[%d/%d] Processing: %s", idx + 1, len(planned_rows), name)
+            logging.info("[%d/%d] Processing: %s (row %d)", idx + 1, len(planned_rows), name, row.row_index)
             
             try:
                 await page.goto(url, wait_until="domcontentloaded", timeout=60000)
@@ -214,29 +306,46 @@ async def _send_connections_async(
             check = await check_profile(page, config)
             connections_value = _parse_connections(check.connections_text) or 0
             
-            if connections_value < config.filters.min_connections:
-                sheet.mark_skipped(url, f"Low connections: {connections_value}", check.connections_text)
-                await _sleep_between()
-                continue
-            
-            if config.filters.require_current_role and not check.has_current_role:
-                sheet.mark_skipped(url, "No current role", check.connections_text)
-                await _sleep_between()
-                continue
+            # Skip filter checks if targeting specific row
+            if not target_row:
+                if connections_value < config.filters.min_connections:
+                    sheet.mark_skipped(url, f"Low connections: {connections_value}", check.connections_text)
+                    await _sleep_between()
+                    continue
+                
+                if config.filters.require_current_role and not check.has_current_role:
+                    sheet.mark_skipped(url, "No current role", check.connections_text)
+                    await _sleep_between()
+                    continue
             
             if dry_run:
                 logging.info("[DRY RUN] Would send to %s", name)
                 await _sleep_between()
                 continue
             
-            # TODO: Implement actual connection sending
-            raise NotImplementedError("Connection sending not yet implemented")
+            # Render the note
+            note, note_error = render_note(config, row.payload)
+            if note_error:
+                logging.warning("Note error for %s: %s", name, note_error)
+                sheet.mark_error(url, ERROR_TAG_UNKNOWN, f"Note error: {note_error}", check.connections_text)
+                await _sleep_between()
+                continue
+            
+            # Send the connection request
+            success = await _send_connection_request(page, config, name, note, stop_at_note)
+            
+            if success:
+                sheet.mark_sent(url, note, check.connections_text)
+            elif not stop_at_note:
+                sheet.mark_error(url, ERROR_TAG_UNKNOWN, "Failed to send request", check.connections_text)
+            
+            await _sleep_between()
         
         await context.close()
 
 
 def send_connections(
-    config: AppConfig, sheet: SheetClient, limit: int, dry_run: bool = False, stop_at_note: bool = False
+    config: AppConfig, sheet: SheetClient, limit: int, dry_run: bool = False, stop_at_note: bool = False, target_row: int | None = None
 ) -> None:
     """Send connection requests to planned profiles."""
-    asyncio.run(_send_connections_async(config, sheet, limit, dry_run, stop_at_note))
+    asyncio.run(_send_connections_async(config, sheet, limit, dry_run, stop_at_note, target_row))

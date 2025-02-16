@@ -18,9 +18,14 @@ def ensure_directories(config: AppConfig) -> None:
     config.paths.exports_dir.mkdir(parents=True, exist_ok=True)
 
 
-def setup_logging(config: AppConfig) -> None:
+def setup_logging(logs_dir: Path | AppConfig) -> None:
     """Configure logging with rotating file handler."""
-    log_file = config.paths.logs_dir / "linkedin_automation.log"
+    # Accept either AppConfig or Path directly
+    if hasattr(logs_dir, 'paths'):
+        logs_dir = logs_dir.paths.logs_dir
+    
+    logs_dir.mkdir(parents=True, exist_ok=True)
+    log_file = logs_dir / "linkedin_automation.log"
     
     # Rotating file handler - 10MB max, keep 3 backups
     file_handler = RotatingFileHandler(

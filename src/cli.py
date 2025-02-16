@@ -46,6 +46,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="Max profiles to process (default: from config)",
     )
     send_parser.add_argument(
+        "--row",
+        type=int,
+        help="Specific row number to process (sheet row, not 0-indexed)",
+    )
+    send_parser.add_argument(
         "--dry-run",
         action="store_true",
         help="Simulate sending without actually sending requests",
@@ -83,7 +88,8 @@ def cmd_send(args, config):
     
     sheet = SheetClient(config)
     limit = args.limit or config.limits.daily_batch_size
-    send_connections(config, sheet, limit, args.dry_run, args.stop_at_note)
+    row = getattr(args, 'row', None)
+    send_connections(config, sheet, limit, args.dry_run, args.stop_at_note, target_row=row)
 
 
 def cmd_sync(args, config):
@@ -96,11 +102,25 @@ def cmd_sync(args, config):
 
 
 def main() -> None:
+    from .config import load_config
+    from .utils import setup_logging
+    
     parser = build_parser()
     args = parser.parse_args()
     
-    # TODO: Load config and route to command handlers
-    print(f"Command: {args.command}")
+    # Load config
+    config = load_config(args.config)
+    
+    # Setup logging
+    setup_logging(config.paths.logs_dir)
+    
+    # Route to command handler
+    if args.command == "init-sheet":
+        cmd_init_sheet(args, config)
+    elif args.command == "send":
+        cmd_send(args, config)
+    elif args.command == "sync":
+        cmd_sync(args, config)
 
 
 if __name__ == "__main__":

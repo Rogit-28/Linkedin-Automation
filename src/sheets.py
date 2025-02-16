@@ -83,6 +83,17 @@ class SheetClient:
                 break
         return planned
 
+    def fetch_row_by_index(self, row_index: int) -> SheetRow | None:
+        """Fetch a specific row by its sheet index (1-indexed, header is row 1)."""
+        rows = self._get_all_rows()
+        # row_index 2 = first data row (index 0 in list)
+        data_index = row_index - 2
+        if data_index < 0 or data_index >= len(rows):
+            logging.warning("Row %d not found (valid range: 2-%d)", row_index, len(rows) + 1)
+            return None
+        payload = rows[data_index]
+        return SheetRow(row_index=row_index, payload=payload)
+
     def fetch_sent_rows(self) -> list[SheetRow]:
         """Fetch all rows with Sent status."""
         rows = self._get_all_rows()
