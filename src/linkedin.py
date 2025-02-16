@@ -10,7 +10,6 @@ import asyncio
 import logging
 import random
 import re
-import uuid
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
@@ -27,8 +26,8 @@ from .sheets import (
 from .templates import render_note
 
 
-# Visual debugging - highlights elements before clicking
-DEBUG_VISUAL = True
+# Set to True to highlight elements before clicking (for debugging)
+DEBUG_VISUAL = False
 
 
 @dataclass
@@ -46,7 +45,7 @@ _CONSECUTIVE_ERROR_LIMIT = 3
 
 
 async def _highlight_and_click(element, label: str = ""):
-    """Highlight an element with red border and click it."""
+    """Highlight an element with red border (if DEBUG_VISUAL) and click it."""
     if DEBUG_VISUAL:
         try:
             await element.evaluate("""el => {
@@ -56,7 +55,7 @@ async def _highlight_and_click(element, label: str = ""):
         except Exception:
             pass
     
-    logging.info(">>> CLICK: %s", label)
+    logging.info("Clicking: %s", label)
     await element.click()
 
 
@@ -260,7 +259,6 @@ async def _send_connections_async(
 ) -> None:
     """Async implementation of send_connections."""
     logging.info("Starting send run (limit=%s, dry_run=%s, target_row=%s)", limit, dry_run, target_row)
-    run_id = uuid.uuid4().hex[:8]
     
     week_start = datetime.now(timezone.utc) - timedelta(days=7)
     already_sent = sheet.count_sent_since(week_start)
